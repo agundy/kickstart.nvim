@@ -84,6 +84,8 @@ I hope you enjoy your Neovim journey,
 P.S. You can delete this when you're done too. It's your config now! :)
 --]]
 
+require('vim._core.ui2').enable {}
+
 -- Set <space> as the leader key
 -- See `:help mapleader`
 --  NOTE: Must happen before plugins are loaded (otherwise wrong leader will be used)
@@ -109,6 +111,11 @@ vim.o.mouse = 'a'
 
 -- Don't show the mode, since it's already in the status line
 vim.o.showmode = false
+
+-- folding via treesitter
+-- vim.opt.foldmethod = 'expr'
+-- vim.o.foldexpr = 'v:lua.vim.lsp.foldexpr()'
+-- vim.o.foldenable = false
 
 -- Sync clipboard between OS and Neovim.
 --  Schedule the setting after `UiEnter` because it can increase startup-time.
@@ -179,18 +186,20 @@ vim.keymap.set('n', ']x', vim.diagnostic.goto_next, { desc = 'Go to next [D]iagn
 vim.keymap.set('n', '<leader>e', vim.diagnostic.open_float, { desc = 'Show diagnostic [E]rror messages' })
 vim.keymap.set('n', '<leader>q', vim.diagnostic.setloclist, { desc = 'Open diagnostic [Q]uickfix list' })
 
-vim.g['diagnostics_active'] = true
-vim.g['diagnostics_quiet'] = false
+-- vim.g['diagnostics_active'] = true
+-- vim.g['diagnostics_quiet'] = false
+--
+-- function Toggle_diagnostics()
+--   if vim.g.diagnostics_active then
+--     vim.g.diagnostics_active = false
+--     vim.diagnostic.enable(false)
+--   else
+--     vim.g.diagnostics_active = true
+--     vim.diagnostic.enable()
+--   end
+-- end
 
-function Toggle_diagnostics()
-  if vim.g.diagnostics_active then
-    vim.g.diagnostics_active = false
-    vim.diagnostic.enable(false)
-  else
-    vim.g.diagnostics_active = true
-    vim.diagnostic.enable()
-  end
-end
+vim.lsp.enable 'expert'
 
 function Toggle_silent_diagnostics()
   if vim.g.diagnostics_quiet then
@@ -203,7 +212,7 @@ function Toggle_silent_diagnostics()
 end
 
 vim.keymap.set('n', '<leader>xo', vim.diagnostic.open_float, { noremap = true, silent = true, desc = 'Open vim diagnostics' })
-vim.keymap.set('n', '<leader>xd', Toggle_diagnostics, { noremap = true, silent = true, desc = 'Toggle vim diagnostics' })
+vim.keymap.set('n', '<leader>xd', Toggle_silent_diagnostics, { noremap = true, silent = true, desc = 'Toggle vim diagnostics' })
 vim.keymap.set('n', '<leader>xq', Toggle_silent_diagnostics, { noremap = true, silent = true, desc = 'Toggle vim diagnostics virtual text' })
 
 vim.diagnostic.config {
@@ -252,17 +261,6 @@ vim.keymap.set('n', '<C-k>', '<C-w><C-k>', { desc = 'Move focus to the upper win
 -- [[ Basic Autocommands ]]
 --  See `:help lua-guide-autocommands`
 
--- Highlight when yanking (copying) text
---  Try it with `yap` in normal mode
---  See `:help vim.hl.on_yank()`
-vim.api.nvim_create_autocmd('TextYankPost', {
-  desc = 'Highlight when yanking (copying) text',
-  group = vim.api.nvim_create_augroup('kickstart-highlight-yank', { clear = true }),
-  callback = function()
-    vim.hl.on_yank()
-  end,
-})
-
 -- [[ Install `lazy.nvim` plugin manager ]]
 --    See `:help lazy.nvim.txt` or https://github.com/folke/lazy.nvim for more info
 local lazypath = vim.fn.stdpath 'data' .. '/lazy/lazy.nvim'
@@ -273,6 +271,9 @@ if not (vim.uv or vim.loop).fs_stat(lazypath) then
     error('Error cloning lazy.nvim:\n' .. out)
   end
 end
+
+vim.opt.shiftwidth = 2
+vim.opt.expandtab = true
 
 ---@type vim.Option
 local rtp = vim.opt.rtp
@@ -540,9 +541,6 @@ require('lazy').setup({
 
       -- Allows extra capabilities provided by blink.cmp
       'saghen/blink.cmp',
-      -- `neodev` configures Lua LSP for your Neovim config, runtime and plugins
-      -- used for completion, annotations and signatures of Neovim apis
-      { 'folke/neodev.nvim', opts = {} },
       {
         'elixir-tools/elixir-tools.nvim',
         version = '*',
@@ -573,10 +571,10 @@ require('lazy').setup({
             },
             credo = {},
             elixirls = {
-              enable = true,
+              enable = false,
               settings = elixirls.settings {
                 dialyzerEnabled = false,
-                enableTestLenses = false,
+                enableTestLenses = true,
                 mixEnv = 'dev',
                 suggestSpecs = true,
                 fetchDeps = true,
@@ -686,7 +684,7 @@ require('lazy').setup({
               return client.supports_method(method, { bufnr = bufnr })
             end
           end
-          
+
           -- Fuzzy find all the symbols in your current document.
           --  Symbols are things like variables, functions, types, etc.
           map('<leader>ds', require('telescope.builtin').lsp_document_symbols, '[D]ocument [S]ymbols')
@@ -855,7 +853,8 @@ require('lazy').setup({
             -- by the server configuration above. Useful when disabling
             -- certain features of an LSP (for example, turning off formatting for ts_ls)
             server.capabilities = vim.tbl_deep_extend('force', {}, capabilities, server.capabilities or {})
-            require('lspconfig')[server_name].setup(server)
+            -- vim.lsp.config(
+            -- require('lspconfig')[server_name].setup(server)
           end,
         },
       }
@@ -1085,10 +1084,12 @@ require('lazy').setup({
   { -- Highlight, edit, and navigate code
     'nvim-treesitter/nvim-treesitter',
     build = ':TSUpdate',
+    version = '*',
+    branch = 'main',
     main = 'nvim-treesitter.configs', -- Sets main module to use for opts
     -- [[ Configure Treesitter ]] See `:help nvim-treesitter`
     opts = {
-      ensure_installed = { 'bash', 'c', 'diff', 'html', 'lua', 'luadoc', 'markdown', 'markdown_inline', 'query', 'vim', 'vimdoc', 'elixir'},
+      ensure_installed = { 'bash', 'c', 'diff', 'html', 'lua', 'luadoc', 'markdown', 'markdown_inline', 'query', 'vim', 'vimdoc', 'elixir' },
       -- Autoinstall languages that are not installed
       auto_install = true,
       highlight = {
@@ -1122,6 +1123,7 @@ require('lazy').setup({
 
   -- Vim Git integration
   { 'tpope/vim-fugitive' },
+  { 'preservim/vimux' },
   {
     'NeogitOrg/neogit',
     dependencies = {
@@ -1150,11 +1152,14 @@ require('lazy').setup({
     lazy = false,
     init = function()
       vim.cmd [[
-      let test#strategy = "neovim"
-      nmap <silent> <leader>t :TestNearest<CR>
+      let test#strategy = "vimux"
+      nmap <silent> <leader>tt :TestNearest<CR>
       nmap <silent> <leader>T :TestFile<CR>
+      nmap <silent> <leader>tfT :TestFile --failed<CR>
       nmap <silent> <leader>ta :TestSuite<CR>
+      nmap <silent> <leader>tfa :TestSuite --failed<CR>
       nmap <silent> <leader>l :TestLast<CR>
+      nmap <silent> <leader>tfl :TestLast --failed<CR>
       nmap <silent> <leader>g :TestVisit<CR>
       ]]
     end,
@@ -1182,7 +1187,6 @@ require('lazy').setup({
   --  Uncomment the following line and add your plugins to `lua/custom/plugins/*.lua` to get going.
   --    For additional information, see `:help lazy.nvim-lazy.nvim-structuring-your-plugins`
   { import = 'custom.plugins' },
-  
 }, {
   ui = {
     -- If you are using a Nerd Font: set icons to an empty table which will use the
@@ -1205,6 +1209,19 @@ require('lazy').setup({
   },
 })
 
+require('lspconfig').eslint.setup {
+  settings = {
+    packageManager = 'yarn',
+  },
+  ---@diagnostic disable-next-line: unused-local
+  on_attach = function(client, bufnr)
+    vim.api.nvim_create_autocmd('BufWritePre', {
+      buffer = bufnr,
+      command = 'EslintFixAll',
+    })
+  end,
+}
+
 vim.opt.statusline = '%f:'
 local map = vim.keymap.set
 map('i', 'jj', '<Esc>', { desc = '' })
@@ -1212,3 +1229,19 @@ map('i', 'jj', '<Esc>', { desc = '' })
 
 -- The line beneath this is called `modeline`. See `:help modeline`
 -- vim: ts=2 sts=2 sw=2 et
+--
+-- Build a quickfix list when multiple files are selected
+local function build_quickfix_list(lines)
+  vim.fn.setqflist(vim.tbl_map(function(val)
+    return { filename = val }
+  end, lines))
+  vim.cmd 'copen'
+  vim.cmd 'cc'
+end
+
+vim.g.fzf_action = {
+  ['ctrl-x'] = build_quickfix_list,
+  ['ctrl-t'] = 'tab split',
+  ['ctrl-h'] = 'split',
+  ['ctrl-v'] = 'vsplit',
+}

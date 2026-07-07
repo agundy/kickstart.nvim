@@ -11,7 +11,7 @@ return {
   },
   lazy = false,
   keys = {
-    { '<leader>d', ':Neotree reveal<CR>', desc = 'NeoTree reveal', silent = true },
+    { '<leader>nd', ':Neotree reveal<CR>', desc = 'NeoTree reveal', silent = true },
     { '<leader>nb', ':Neotree buffers<CR>', desc = 'NeoTree buffers', silent = true },
   },
   opts = {
