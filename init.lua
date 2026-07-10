@@ -201,6 +201,27 @@ vim.keymap.set('n', '<leader>q', vim.diagnostic.setloclist, { desc = 'Open diagn
 
 vim.lsp.enable 'expert'
 
+vim.lsp.config('vtsls', {
+  settings = {
+    typescript = {
+      tsserver = {
+        maxTsServerMemory = 8192, -- MB, bump as needed (e.g. 4096, 8192, 12288)
+      },
+    },
+  },
+})
+
+vim.lsp.enable 'vtsls'
+
+local function find_package_json_root(path)
+  path = path or vim.api.nvim_buf_get_name(0)
+  local found = vim.fs.find('package.json', {
+    path = vim.fn.fnamemodify(path, ':p:h'),
+    upward = true,
+  })[1]
+  return found and vim.fs.dirname(found) or nil
+end
+
 function Toggle_silent_diagnostics()
   if vim.g.diagnostics_quiet then
     vim.g.diagnostics_quiet = false
@@ -469,10 +490,25 @@ require('lazy').setup({
         },
       }
 
+      local scopes = require 'neoscopes'
+
       -- Enable Telescope extensions if they are installed
       pcall(require('telescope').load_extension, 'fzf')
       pcall(require('telescope').load_extension, 'ui-select')
 
+      _G.find_files = function()
+        require('telescope.builtin').find_files {
+          search_dirs = scopes.get_current_dirs(),
+        }
+      end
+      _G.live_grep = function()
+        require('telescope.builtin').live_grep {
+          search_dirs = scopes.get_current_dirs(),
+        }
+      end
+
+      vim.api.nvim_set_keymap('n', '<Leader>ff', ':lua find_files()<CR>', { noremap = true })
+      vim.api.nvim_set_keymap('n', '<Leader>fg', ':lua live_grep()<CR>', { noremap = true })
       -- See `:help telescope.builtin`
       local builtin = require 'telescope.builtin'
       vim.keymap.set('n', '<leader>fh', builtin.help_tags, { desc = '[F]ind [H]elp' })
@@ -867,7 +903,7 @@ require('lazy').setup({
     cmd = { 'ConformInfo' },
     keys = {
       {
-        '<leader>f',
+        '<leader>F',
         function()
           require('conform').format { async = true, lsp_format = 'fallback' }
         end,
@@ -886,7 +922,7 @@ require('lazy').setup({
           return nil
         else
           return {
-            timeout_ms = 500,
+            timeout_ms = 2500,
             lsp_format = 'fallback',
           }
         end
@@ -898,6 +934,13 @@ require('lazy').setup({
         --
         -- You can use 'stop_after_first' to run the first available formatter from the list
         -- javascript = { "prettierd", "prettier", stop_after_first = true },
+        --
+        javascript = { 'eslint_d', 'prettierd' },
+        javascriptreact = { 'eslint_d', 'prettierd' },
+        ['javascript.jsx'] = { 'eslint_d', 'prettierd' },
+        typescript = { 'eslint_d', 'prettier' },
+        typescriptreact = { 'eslint_d', 'prettier' },
+        ['typescript.jsx'] = { 'eslint_d', 'prettierd', 'prettier' },
       },
     },
   },
@@ -1089,7 +1132,22 @@ require('lazy').setup({
     main = 'nvim-treesitter.configs', -- Sets main module to use for opts
     -- [[ Configure Treesitter ]] See `:help nvim-treesitter`
     opts = {
-      ensure_installed = { 'bash', 'c', 'diff', 'html', 'lua', 'luadoc', 'markdown', 'markdown_inline', 'query', 'vim', 'vimdoc', 'elixir' },
+      ensure_installed = {
+        'bash',
+        'c',
+        'diff',
+        'html',
+        'lua',
+        'luadoc',
+        'markdown',
+        'markdown_inline',
+        'query',
+        'vim',
+        'vimdoc',
+        'elixir',
+        'typescript',
+        'javascript',
+      },
       -- Autoinstall languages that are not installed
       auto_install = true,
       highlight = {
@@ -1151,27 +1209,95 @@ require('lazy').setup({
     'vim-test/vim-test',
     lazy = false,
     init = function()
+      -- vim.cmd [[
+      -- let test#strategy = "vimux"
+      -- nmap <silent> <leader>tt :TestNearest<CR>
+      -- nmap <silent> <leader>T :TestFile<CR>
+      -- nmap <silent> <leader>tfT :TestFile --failed<CR>
+      -- nmap <silent> <leader>ta :TestSuite<CR>
+      -- nmap <silent> <leader>tfa :TestSuite --failed<CR>
+      -- nmap <silent> <leader>l :TestLast<CR>
+      -- nmap <silent> <leader>tfl :TestLast --failed<CR>
+      -- nmap <silent> <leader>g :TestVisit<CR>
+      -- ]]
+    end,
+  },
+  {
+    'nvim-neotest/neotest-jest',
+  },
+  {
+    'nvim-neotest/neotest',
+    requires = {
+      'nvim-neotest/neotest-jest',
+    },
+    dependencies = {
+      'nvim-neotest/nvim-nio',
+      'antoinemadec/FixCursorHold.nvim',
+      'nvim-treesitter/nvim-treesitter',
+    },
+    init = function()
       vim.cmd [[
-      let test#strategy = "vimux"
-      nmap <silent> <leader>tt :TestNearest<CR>
-      nmap <silent> <leader>T :TestFile<CR>
-      nmap <silent> <leader>tfT :TestFile --failed<CR>
-      nmap <silent> <leader>ta :TestSuite<CR>
-      nmap <silent> <leader>tfa :TestSuite --failed<CR>
-      nmap <silent> <leader>l :TestLast<CR>
-      nmap <silent> <leader>tfl :TestLast --failed<CR>
-      nmap <silent> <leader>g :TestVisit<CR>
+      nmap <silent> <leader>tt :Neotest run<CR>
+      nmap <silent> <leader>T :Neotest run file<CR>
+      nmap <silent> <leader>t<space> :Neotest output-panel<CR>
+      nmap <silent> <leader>ts :Neotest summary<CR>
+      nmap <silent> ]x :Neotest jump next<CR>
+      nmap <silent> ]X :Neotest jump previous<CR>
+      nmap <silent> <leader>tl :Neotest run last<CR>
       ]]
     end,
+    config = function()
+      require('neotest').setup {
+        adapters = {
+          require 'neotest-jest' {
+            jestCommand = 'npm run unit --',
+            jestArguments = function(defaultArguments, context)
+              return defaultArguments
+            end,
+            jestConfigFile = 'custom.jest.config.ts',
+            env = { CI = true },
+            cwd = function(file)
+              if file:find '/tulip/' then
+                -- Matches "some/path/" in "some/path/src/"
+                local match = file:match '(.*/[^/]+/)src'
+
+                if match then
+                  return match
+                end
+                return find_package_json_root(file)
+              end
+
+              return vim.fn.getcwd()
+            end,
+            isTestFile = require('neotest-jest.jest-util').defaultIsTestFile,
+          },
+        },
+      }
+    end,
+  },
+  {
+    'smartpde/neoscopes',
+    -- Optionally, install telescope for nicer scope selection UI.
+    dependencies = { 'nvim-telescope/telescope.nvim' },
+    config = function()
+      vim.api.nvim_set_keymap('n', '<Leader>fs', [[<cmd>lua require("neoscopes").select()<CR>]], { noremap = true })
+      require('neoscopes').setup {
+        enable_scopes_from_npm = true,
+        neoscopes_config_filename = 'neoscopes.config.json',
+      }
+    end,
+  },
+  {
+    'yioneko/nvim-vtsls',
   },
 
   -- The following two comments only work if you have downloaded the kickstart repo, not just copy pasted the
   -- init.lua. If you want these files, they are in the repository, so you can just download them and
   -- place them in the correct locations.
 
-  -- NOTE: Next step on your Neovim journey: Add/Configure additional plugins for Kickstart
+  -- NOTE: Next step on your Neovim journey: Add/Configure additional plugins for kickstart
   --
-  --  Here are some example plugins that I've included in the Kickstart repository.
+  --  here are some example plugins that i've included in the kickstart repository.
   --  Uncomment any of the lines below to enable them (you will need to restart nvim).
   --
   -- require 'kickstart.plugins.debug',
@@ -1215,10 +1341,10 @@ require('lspconfig').eslint.setup {
   },
   ---@diagnostic disable-next-line: unused-local
   on_attach = function(client, bufnr)
-    vim.api.nvim_create_autocmd('BufWritePre', {
-      buffer = bufnr,
-      command = 'EslintFixAll',
-    })
+    --  vim.api.nvim_create_autocmd('BufWritePre', {
+    --    buffer = bufnr,
+    --    command = 'EslintFixAll',
+    --  })
   end,
 }
 
