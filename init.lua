@@ -222,6 +222,14 @@ local function find_package_json_root(path)
   return found and vim.fs.dirname(found) or nil
 end
 
+local function is_jest_test_file(file_path)
+  if not file_path then
+    return false
+  end
+
+  return file_path:match '%.integ.(ts|js)$' or require('neotest-jest.jest-util').defaultIsTestFile(file_path)
+end
+
 function Toggle_silent_diagnostics()
   if vim.g.diagnostics_quiet then
     vim.g.diagnostics_quiet = false
@@ -1269,7 +1277,7 @@ require('lazy').setup({
 
               return vim.fn.getcwd()
             end,
-            isTestFile = require('neotest-jest.jest-util').defaultIsTestFile,
+            isTestFile = is_jest_test_file,
           },
         },
       }
@@ -1335,7 +1343,7 @@ require('lazy').setup({
   },
 })
 
-require('lspconfig').eslint.setup {
+vim.lsp.config['eslint'] = {
   settings = {
     packageManager = 'yarn',
   },
